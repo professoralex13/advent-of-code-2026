@@ -1,4 +1,4 @@
-use itertools::{Itertools, repeat_n};
+use itertools::Itertools;
 use regex::Regex;
 use std::collections::HashSet;
 
@@ -52,15 +52,19 @@ impl Operation {
 }
 
 pub fn microwave_sum(instructions: Vec<Operation>) -> u32 {
-    let mut nums = HashSet::new();
+    let mut visited = HashSet::<u32>::new();
 
-    for n in 1..=3 {
-        for instructions in repeat_n(instructions.iter(), n).multi_cartesian_product() {
-            nums.insert(instructions.into_iter().fold(0, |curr, op| op.apply(curr)));
+    visited.insert(0);
+
+    for _ in 0..3 {
+        for seed in visited.clone() {
+            for op in &instructions {
+                visited.insert(op.apply(seed));
+            }
         }
     }
 
-    nums.into_iter().sum()
+    visited.into_iter().sum()
 }
 
 pub fn microwave_sum_capped(instructions: Vec<Operation>) -> u32 {
