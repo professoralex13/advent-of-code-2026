@@ -69,11 +69,9 @@ pub fn microwave_sum_capped(instructions: Vec<Operation>) -> u32 {
     let mut queue = vec![0];
 
     while let Some(thing) = queue.pop() {
-        if visited.contains(&thing) {
+        if !visited.insert(thing) {
             continue;
-        }
-
-        visited.insert(thing);
+        };
 
         for op in &instructions {
             let new = op.apply(thing);
