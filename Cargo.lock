@@ -11,6 +11,7 @@ dependencies = [
  "logging_timer",
  "nalgebra",
  "nalgebra-sparse",
+ "num-rational",
  "rand",
  "regex",
  "simple_logger",

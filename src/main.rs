@@ -1,6 +1,6 @@
-use std::{collections::HashSet, error::Error, fs};
+use std::{error::Error, fs};
 
-use advent_of_code::day7::{self, solve_system};
+use advent_of_code::day7;
 
 fn read_text(file: &str) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(fs::read(file)?)?)
@@ -13,7 +13,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let instructions = day7::parse_instructions(input.trim());
 
-    println!("{:?}", solve_system("X", instructions));
+    println!("{:?}", day7::solve_system("SHOVEL", &instructions));
+    println!("{:?}", day7::solve_system("X", &instructions));
 
     Ok(())
 }

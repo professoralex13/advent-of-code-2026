@@ -2,8 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use itertools::Itertools;
 use logging_timer::time;
-use nalgebra::{DMatrix, DVector};
-use nalgebra_sparse::CooMatrix;
+use nalgebra::{DMatrix, MatrixXx2};
 use regex::Regex;
 
 #[derive(Debug)]
@@ -29,58 +28,48 @@ impl<'a> Equation<'a> {
 }
 
 #[time]
-pub fn solve_system<'a>(target: &str, eqs: Vec<Equation>) -> (u32, u32) {
-    let valid_keys: HashSet<_> = eqs.iter().flat_map(|eq| eq.keys()).collect();
+pub fn solve_system<'a>(target: &str, eqs: &Vec<Equation>) -> (u32, u32) {
+    let keys: HashSet<_> = eqs.iter().flat_map(|eq| eq.keys()).collect();
 
-    let indices: HashMap<_, _> = valid_keys
+    let indices: HashMap<_, _> = keys
         .into_iter()
         .enumerate()
         .map(|(i, key)| (key, i))
         .collect();
 
-    let mut matrix = CooMatrix::new(eqs.len() * 2, indices.len() * 2);
-
-    let mut b = DVector::from(vec![0.0; eqs.len() * 2]);
+    let mut matrix = DMatrix::zeros(eqs.len(), indices.len());
+    let mut b = MatrixXx2::zeros(eqs.len());
 
     for (row_index, Equation(key, eq)) in eqs.iter().enumerate() {
         match eq {
             &Position::At(x, y) => {
-                matrix.push(row_index * 2, indices[key] * 2, 1.0);
-                matrix.push(row_index * 2 + 1, indices[key] * 2 + 1, 1.0);
+                matrix[(row_index, indices[key])] = 1.0;
 
-                b[row_index * 2] = x as f64;
-                b[row_index * 2 + 1] = y as f64;
+                b[(row_index, 0)] = x as f64;
+                b[(row_index, 1)] = y as f64;
             }
             &Position::Offset(dx, dy, from) => {
-                matrix.push(row_index * 2, indices[key] * 2, 1.0);
-                matrix.push(row_index * 2 + 1, indices[key] * 2 + 1, 1.0);
+                matrix[(row_index, indices[key])] = 1.0;
+                matrix[(row_index, indices[from])] = -1.0;
 
-                matrix.push(row_index * 2, indices[from] * 2, -1.0);
-                matrix.push(row_index * 2 + 1, indices[from] * 2 + 1, -1.0);
-
-                b[row_index * 2] = dx as f64;
-                b[row_index * 2 + 1] = dy as f64;
+                b[(row_index, 0)] = dx as f64;
+                b[(row_index, 1)] = dy as f64;
             }
             &Position::Between(a, b) => {
-                matrix.push(row_index * 2, indices[key] * 2, 2.0);
-                matrix.push(row_index * 2 + 1, indices[key] * 2 + 1, 2.0);
-
-                matrix.push(row_index * 2, indices[a] * 2, -1.0);
-                matrix.push(row_index * 2 + 1, indices[a] * 2 + 1, -1.0);
-
-                matrix.push(row_index * 2, indices[b] * 2, -1.0);
-                matrix.push(row_index * 2 + 1, indices[b] * 2 + 1, -1.0);
+                matrix[(row_index, indices[key])] = 2.0;
+                matrix[(row_index, indices[a])] = -1.0;
+                matrix[(row_index, indices[b])] = -1.0;
             }
         }
     }
 
-    let svd = DMatrix::from(&matrix).svd(true, true);
+    let svd = matrix.svd(true, true);
 
     let result = svd.solve(&b, 1e-9).unwrap();
 
     (
-        result[indices[target] * 2].round() as u32,
-        result[indices[target] * 2 + 1].round() as u32,
+        result[(indices[target], 0)].round() as u32,
+        result[(indices[target], 1)].round() as u32,
     )
 }
 
