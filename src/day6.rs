@@ -217,25 +217,25 @@ mod test {
         );
     }
 
-    //     #[test]
-    //     fn scrambled_grids_are_valid_layouts() {
-    //         for (width, multiplier, offset) in [(4, 3, 5), (5, 7, 11), (7, 10, 3), (10, 13, 42)] {
-    //             let input = adjacency(&scrambled(width, multiplier, offset));
-    //             let grid = build_grid(&input);
-    //
-    //             assert_valid_layout(&grid, &input);
-    //
-    //             let min_corner = *input
-    //                 .iter()
-    //                 .filter(|(_, n)| n.len() == 2)
-    //                 .map(|(k, _)| k)
-    //                 .min()
-    //                 .unwrap();
-    //
-    //             assert_eq!(grid[0][0], min_corner, "width {width}");
-    //             assert!(grid[0][1] < grid[1][0], "width {width}");
-    //         }
-    //     }
+    #[test]
+    fn scrambled_grids_are_valid_layouts() {
+        for (width, multiplier, offset) in [(4, 3, 5), (5, 7, 11), (7, 10, 3), (10, 13, 42)] {
+            let input = adjacency(&scrambled(width, multiplier, offset));
+            let grid = build_grid(&input);
+
+            assert_valid_layout(&grid, &input);
+
+            let min_corner = *input
+                .iter()
+                .filter(|(_, n)| n.len() == 2)
+                .map(|(k, _)| k)
+                .min()
+                .unwrap();
+
+            assert_eq!(grid[0][0], min_corner, "width {width}");
+            assert!(grid[0][1] < grid[1][0], "width {width}");
+        }
+    }
 
     #[test]
     fn works_with_parsed_input() {
