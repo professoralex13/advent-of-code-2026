@@ -1,6 +1,6 @@
 use std::{error::Error, fs};
 
-use advent_of_code::day7;
+use advent_of_code::day8;
 
 fn read_text(file: &str) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(fs::read(file)?)?)
@@ -9,12 +9,12 @@ fn read_text(file: &str) -> Result<String, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     simple_logger::init()?;
 
-    let input = read_text("inputs/day7.txt")?;
+    // let input = read_text("inputs/day7.txt")?;
 
-    let instructions = day7::parse_instructions(input.trim());
-
-    println!("{:?}", day7::solve_system("SHOVEL", &instructions));
-    println!("{:?}", day7::solve_system("X", &instructions));
+    println!(
+        "{:?}",
+        day8::find_password_fast("hgvrmpqj", 100000000000000 + 1557, 16)
+    );
 
     Ok(())
 }
