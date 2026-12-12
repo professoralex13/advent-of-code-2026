@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use itertools::Itertools;
 use logging_timer::time;
-use nalgebra::{DMatrix, MatrixXx2};
+use nalgebra::MatrixXx2;
+use nalgebra_sparse::{CooMatrix, CscMatrix, factorization::CscCholesky};
 use regex::Regex;
 
 #[derive(Debug)]
@@ -37,35 +38,39 @@ pub fn solve_system<'a>(target: &str, eqs: &Vec<Equation>) -> (u32, u32) {
         .map(|(i, key)| (key, i))
         .collect();
 
-    let mut matrix = DMatrix::zeros(eqs.len(), indices.len());
+    let mut matrix = CooMatrix::new(eqs.len(), indices.len());
     let mut b = MatrixXx2::zeros(eqs.len());
 
     for (row_index, Equation(key, eq)) in eqs.iter().enumerate() {
         match eq {
             &Position::At(x, y) => {
-                matrix[(row_index, indices[key])] = 1.0;
+                matrix.push(row_index, indices[key], 1.0);
 
                 b[(row_index, 0)] = x as f64;
                 b[(row_index, 1)] = y as f64;
             }
             &Position::Offset(dx, dy, from) => {
-                matrix[(row_index, indices[key])] = 1.0;
-                matrix[(row_index, indices[from])] = -1.0;
+                matrix.push(row_index, indices[key], 1.0);
+                matrix.push(row_index, indices[from], -1.0);
 
                 b[(row_index, 0)] = dx as f64;
                 b[(row_index, 1)] = dy as f64;
             }
             &Position::Between(a, b) => {
-                matrix[(row_index, indices[key])] = 2.0;
-                matrix[(row_index, indices[a])] = -1.0;
-                matrix[(row_index, indices[b])] = -1.0;
+                matrix.push(row_index, indices[key], 2.0);
+                matrix.push(row_index, indices[a], -1.0);
+                matrix.push(row_index, indices[b], -1.0);
             }
         }
     }
 
-    let svd = matrix.svd(true, true);
+    let a = CscMatrix::from(&matrix);
 
-    let result = svd.solve(&b, 1e-9).unwrap();
+    let y = CscCholesky::factor(&(&a * &a.transpose()))
+        .unwrap()
+        .solve(&b);
+
+    let result = &a.transpose() * &y;
 
     (
         result[(indices[target], 0)].round() as u32,
