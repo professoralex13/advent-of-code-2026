@@ -27,103 +27,57 @@ pub fn parse_grid_string(input: &str) -> HashMap<usize, HashSet<usize>> {
 pub fn build_grid(input: &HashMap<usize, HashSet<usize>>) -> Vec<Vec<usize>> {
     let width = input.len().isqrt();
 
-    let mut visited = HashSet::new();
-
     let mut grid = vec![vec![0; width]; width];
+    let mut placed = HashSet::new();
 
-    let mut dx: isize = 1;
-    let mut dy: isize = 0;
+    // Each cell is the unplaced neighbour of the cell before it (left in the first row, above
+    // otherwise). Along the first row, preferring the fewest neighbours keeps us on the edge;
+    // below it, the cell above has exactly one unplaced neighbour.
+    for i in 0..width {
+        for j in 0..width {
+            let candidates = match (i, j) {
+                (0, 0) => input.keys().collect::<Vec<_>>(),
+                (0, _) => input[&grid[0][j - 1]].iter().collect(),
+                _ => input[&grid[i - 1][j]].iter().collect(),
+            };
 
-    let mut next = input
-        .iter()
-        .min_by_key(|(key, neighbours)| (neighbours.len(), **key))
-        .map(|(key, _)| (key, 0, 0));
-
-    while let Some((&key, cx, cy)) = next.take() {
-        visited.insert(key);
-
-        grid[cy][cx] = key;
-
-        let remaining_neighbours: Vec<_> = input
-            .get(&key)
-            .unwrap()
-            .into_iter()
-            .filter(|key| !visited.contains(key))
-            .collect();
-
-        if remaining_neighbours.len() <= 1 {
-            (dx, dy) = (-dy, dx);
-        }
-
-        let next_x = cx.strict_add_signed(dx);
-        let next_y = cy.strict_add_signed(dy);
-
-        let next_key = if cx == 0 || cx == width - 1 || cy == 0 || cy == width - 1 {
-            remaining_neighbours
+            let &key = candidates
                 .into_iter()
-                .min_by_key(|key| (input.get(key).unwrap().len(), *key))
-        } else {
-            remaining_neighbours.into_iter().find(|neighbour| {
-                input
-                    .get(neighbour)
-                    .unwrap()
-                    .contains(&grid[next_y.strict_add_signed(-dx)][next_x.strict_add_signed(dy)])
-            })
-        };
+                .filter(|key| !placed.contains(*key))
+                .min_by_key(|&key| (input[key].len(), key))
+                .unwrap();
 
-        next = next_key.map(|key| (key, next_x, next_y));
+            grid[i][j] = key;
+            placed.insert(key);
+        }
     }
 
     grid
 }
 
-// (key, x, y)
+/// Each pin is (key, x, y). Finds the orientation and offset that move every pin to its
+/// position, and returns where `target` ends up.
 #[time]
 pub fn pin_grid(
-    input: Vec<Vec<usize>>,
+    grid: Vec<Vec<usize>>,
     pins: [(usize, usize, usize); 3],
     target: usize,
 ) -> (usize, usize) {
-    // Two transformation: transposition, and rotation
-
-    let mut original_locations = HashMap::new();
-
-    let width = input.len();
-
-    for i in 0..width {
-        for j in 0..width {
-            original_locations.insert(input[i][j], (j, i));
-        }
-    }
-
-    let expected_vectors = pins
-        .into_iter()
-        .sorted()
-        .array_combinations()
-        .map(|[(key1, x1, y1), (key2, x2, y2)]| {
-            (
-                (key1, key2),
-                (x2 as isize - x1 as isize, y2 as isize - y1 as isize),
-            )
+    let locations: HashMap<_, _> = grid
+        .iter()
+        .enumerate()
+        .flat_map(|(y, row)| {
+            row.iter()
+                .enumerate()
+                .map(move |(x, &key)| (key, (x as isize, y as isize)))
         })
-        .collect::<HashMap<_, _>>();
+        .collect();
 
-    let actual_vectors = expected_vectors
-        .keys()
-        .map(|&(key1, key2)| {
-            let &(x1, y1) = original_locations.get(&key1).unwrap();
-            let &(x2, y2) = original_locations.get(&key2).unwrap();
+    let transform = |transpose: bool, rot: usize, key: usize| {
+        let (mut x, mut y) = locations[&key];
 
-            (
-                (key1, key2),
-                (x2 as isize - x1 as isize, y2 as isize - y1 as isize),
-            )
-        })
-        .collect::<HashMap<_, _>>();
-
-    let transform = |transpose: bool, rot: usize, (mut x, mut y): (isize, isize)| {
         if transpose {
-            (x, y) = (y, x)
+            (x, y) = (y, x);
         }
 
         for _ in 0..rot {
@@ -133,45 +87,25 @@ pub fn pin_grid(
         (x, y)
     };
 
-    let (valid_tranpose, valid_rot) = [true, false]
+    [true, false]
         .into_iter()
         .cartesian_product(0..4)
-        .find(|&(transpose, rot)| {
-            expected_vectors.iter().all(|(key, &exp_vec)| {
-                let &act_vec = actual_vectors.get(key).unwrap();
+        .find_map(|(transpose, rot)| {
+            let (dx, dy) = pins
+                .into_iter()
+                .map(|(key, px, py)| {
+                    let (x, y) = transform(transpose, rot, key);
 
-                transform(transpose, rot, act_vec) == exp_vec
-            })
+                    (px as isize - x, py as isize - y)
+                })
+                .all_equal_value()
+                .ok()?;
+
+            let (x, y) = transform(transpose, rot, target);
+
+            Some(((x + dx) as usize, (y + dy) as usize))
         })
-        .unwrap();
-
-    let &(target_x, target_y) = original_locations.get(&target).unwrap();
-
-    let (actual_x, actual_y) = transform(
-        valid_tranpose,
-        valid_rot,
-        (target_x as isize, target_y as isize),
-    );
-
-    let (_, target_pin1x, target_pin1y) = pins[0];
-
-    let &(original_pin1x, original_pin1y) = original_locations.get(&pins[0].0).unwrap();
-
-    let (transformed_pin1x, transformed_pin1y) = transform(
-        valid_tranpose,
-        valid_rot,
-        (original_pin1x as isize, original_pin1y as isize),
-    );
-
-    let (offset_x, offsets_y) = (
-        target_pin1x as isize - transformed_pin1x,
-        target_pin1y as isize - transformed_pin1y,
-    );
-
-    (
-        (actual_x + offset_x) as usize,
-        (actual_y + offsets_y) as usize,
-    )
+        .unwrap()
 }
 
 // Claude generated unit tests
