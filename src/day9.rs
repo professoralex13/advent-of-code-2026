@@ -1,13 +1,13 @@
 use std::{
+    collections::{HashMap, HashSet},
     ops::{Add, Neg},
-    thread,
-    time::Duration,
+    time::Instant,
 };
 
 use itertools::Itertools;
-use logging_timer::{Level::Trace, time};
+use logging_timer::time;
 
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 struct Coord(isize, isize);
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -29,6 +29,7 @@ pub enum Direction {
 }
 
 use Direction::{Down, Left, Right, Up};
+use simple_logger::init;
 
 impl Neg for Direction {
     type Output = Self;
@@ -177,31 +178,19 @@ pub fn parse_board(input: &str) -> Vec<Vec<GridCell>> {
         .collect()
 }
 
-// Gets the GridCell value for any index, including out of bounds values which return an Obstruction
-fn get_cell(coord: Coord, board: &Vec<Vec<GridCell>>) -> GridCell {
-    let Coord(j, i) = coord;
-
-    if i < 0 || i >= board.len() as isize || j < 0 || j >= board[0].len() as isize {
-        GridCell::Obstruction
-    } else {
-        board[i as usize][j as usize]
-    }
-}
-
-// Gets the GridCell value for any index, including out of bounds values which return an Obstruction
-fn set_cell(value: GridCell, coord: Coord, board: &mut Vec<Vec<GridCell>>) {
-    let Coord(j, i) = coord;
-
-    if i < 0 || i >= board.len() as isize || j < 0 || j >= board[0].len() as isize {
-        return;
-    }
-
-    board[i as usize][j as usize] = value
-}
-
 #[time]
 pub fn populate_board_definite(mut input: Vec<Vec<GridCell>>) -> Vec<Vec<GridCell>> {
     let mut modified = true;
+
+    let get_cell = |coord: Coord, board: &Vec<Vec<GridCell>>| {
+        let Coord(j, i) = coord;
+
+        if i < 0 || i >= board.len() as isize || j < 0 || j >= board[0].len() as isize {
+            GridCell::Obstruction
+        } else {
+            board[i as usize][j as usize]
+        }
+    };
 
     while modified {
         modified = false;
@@ -265,27 +254,54 @@ pub fn populate_board_definite(mut input: Vec<Vec<GridCell>>) -> Vec<Vec<GridCel
 
 #[time]
 pub fn fill_single_loop(initial_board: Vec<Vec<GridCell>>) -> Vec<Vec<GridCell>> {
-    let mut queue = vec![(initial_board, Coord(0, 0), Right)];
+    let initial_free = initial_board
+        .iter()
+        .flat_map(|row| row.iter().filter(|&&x| x == GridCell::DamagedTrace))
+        .count();
+
+    let mut queue = vec![(HashMap::new(), Coord(0, 0), Right, initial_free)];
 
     let mut iterations = 0;
 
-    'outer: while let Some((board, start_coord, mut direc)) = queue.pop() {
+    let get_cell = |coord: Coord, slots: &HashMap<Coord, GridCell>| {
+        if let Some(&val) = slots.get(&coord) {
+            return val;
+        }
+
+        let Coord(j, i) = coord;
+
+        if i < 0
+            || i >= initial_board.len() as isize
+            || j < 0
+            || j >= initial_board[0].len() as isize
+        {
+            GridCell::Obstruction
+        } else {
+            initial_board[i as usize][j as usize]
+        }
+    };
+
+    'outer: while let Some((slots, start_coord, mut direc, count)) = queue.pop() {
         iterations += 1;
 
         // If every cell is populated, the board is complete
-        if board
-            .iter()
-            .all(|row| row.iter().all(|cell| cell != &GridCell::DamagedTrace))
-        {
+        if count == 0 {
             println!("took {iterations} iterations");
+
+            let mut board = initial_board;
+
+            for (Coord(j, i), item) in slots {
+                board[i as usize][j as usize] = item;
+            }
 
             return board;
         }
 
         let mut coord = start_coord;
 
+        let now = Instant::now();
         // Traverse until an end of a path is reached
-        while get_cell(coord + direc, &board) != GridCell::DamagedTrace {
+        while get_cell(coord + direc, &slots) != GridCell::DamagedTrace {
             coord = coord + direc;
 
             if coord == start_coord {
@@ -293,17 +309,16 @@ pub fn fill_single_loop(initial_board: Vec<Vec<GridCell>>) -> Vec<Vec<GridCell>>
                 continue 'outer;
             }
 
-            let GridCell::Trace(trace) = get_cell(coord, &board) else {
+            let GridCell::Trace(trace) = get_cell(coord, &slots) else {
                 panic!("Invalid grid layout")
             };
 
-            direc = trace
-                .adjacent()
-                .into_iter()
-                .filter(|&x| x != -direc)
-                .next()
-                .unwrap();
+            direc = trace.adjacent().into_iter().find(|&x| x != -direc).unwrap();
         }
+
+        println!("took {}ns", now.elapsed().as_nanos());
+        println!("{coord:?}");
+        break;
 
         // We have now traversed to the end of a path
         // Add to queue all the next possible additions
@@ -312,18 +327,13 @@ pub fn fill_single_loop(initial_board: Vec<Vec<GridCell>>) -> Vec<Vec<GridCell>>
                 continue;
             }
 
-            let next_direc = trace
-                .adjacent()
-                .into_iter()
-                .filter(|&x| x != -direc)
-                .next()
-                .unwrap();
+            let next_direc = trace.adjacent().into_iter().find(|&x| x != -direc).unwrap();
 
             let next_coord = coord + direc;
 
-            // If this addition would result in a faulty board, ignore it
+            // If this addition would result in faulty connections, ignore it
             if Direction::ALL.into_iter().any(|other_direc| {
-                let adjacent_cell = get_cell(next_coord + other_direc, &board);
+                let adjacent_cell = get_cell(next_coord + other_direc, &slots);
 
                 match adjacent_cell {
                     GridCell::Obstruction => other_direc == next_direc,
@@ -340,11 +350,34 @@ pub fn fill_single_loop(initial_board: Vec<Vec<GridCell>>) -> Vec<Vec<GridCell>>
                 continue;
             }
 
-            let mut new_board = board.clone();
+            // If this addition would result in a trapped cell, ignore it
+            if Direction::ALL.into_iter().any(|other_direc| {
+                if other_direc == -direc || other_direc == next_direc {
+                    return false;
+                }
 
-            set_cell(GridCell::Trace(trace), next_coord, &mut new_board);
+                let cell_coord = next_coord + other_direc;
 
-            queue.push((new_board, next_coord, next_direc));
+                if get_cell(cell_coord, &slots) != GridCell::DamagedTrace {
+                    return false;
+                }
+
+                Direction::ALL.into_iter().all(|other_other_direc| {
+                    if other_other_direc == -other_direc {
+                        return true;
+                    }
+
+                    get_cell(cell_coord + other_other_direc, &slots) != GridCell::DamagedTrace
+                })
+            }) {
+                continue;
+            }
+
+            let mut new_slots = slots.clone();
+
+            new_slots.insert(next_coord, GridCell::Trace(trace));
+
+            queue.push((new_slots, next_coord, next_direc, count - 1));
         }
     }
 

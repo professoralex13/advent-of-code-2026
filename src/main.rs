@@ -9,26 +9,26 @@ fn read_text(file: &str) -> Result<String, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     simple_logger::init()?;
 
-    // let input = read_text("inputs/day9.txt")?;
+    let input = read_text("inputs/day9.txt")?;
 
-    //     let input = "..........
-    //     .|.F..|...
-    //     ..|....-..
-    //     ...L.F-..J
-    //     L...#...-.
-    //     .....-...|
-    //     ..7#L..|..
-    //     |.........
-    //     ..||..-.-.
-    //     ..........";
+    // let input = "..........
+    //         .|.F..|...
+    //         ..|....-..
+    //         ...L.F-..J
+    //         L...#...-.
+    //         .....-...|
+    //         ..7#L..|..
+    //         |.........
+    //         ..||..-.-.
+    //         ..........";
+
+    let base = day9::parse_board(&input);
+
+    //     let width = 5;
     //
-    //     let base = day9::parse_board(&input);
-
-    let width = 5;
-
-    let base = (0..width * 2)
-        .map(|_| (0..width).map(|_| GridCell::DamagedTrace).collect())
-        .collect();
+    //     let base = (0..width * 2)
+    //         .map(|_| (0..width).map(|_| GridCell::DamagedTrace).collect())
+    //         .collect();
 
     let populated = day9::populate_board_definite(base);
 
